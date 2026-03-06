@@ -1,0 +1,150 @@
+<div id="charakterbogen">
+  <div id="charakter-header">Charakterbogen</div>
+
+  <!-- Anzeige -->
+  <iframe id="sheet-viewer"></iframe>
+
+  <!-- Upload -->
+  <div id="drop-zone">Ziehe hier dein PDF hinein oder klicke</div>
+  <input type="file" id="file-input" accept="application/pdf" style="display:none;">
+
+  <!-- Buttons & Auswahl -->
+  <div id="charakter-buttons">
+    <button id="reset-view">Anzeige zurücksetzen</button>
+    <select id="file-select">
+      <option value="">Auswahl</option>
+    </select>
+  </div>
+</div>
+
+<style>
+#charakterbogen {
+  display: flex;
+  flex-direction: column;
+  height: 80vh; /* Höhe des gesamten Blocks, z.B. 80% der Viewport-Höhe */
+  padding: 0.5em;
+  background: #f9f9f9;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+#charakter-header {
+  font-weight: bold;
+  font-size: 1.1em;
+  text-align: center;
+  margin-bottom: 0.5em;
+}
+
+#sheet-viewer {
+  flex: 1;              /* nimmt den ganzen restlichen Platz ein */
+  width: 100%;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+#drop-zone {
+  border: 2px dashed #3498db;
+  border-radius: 6px;
+  padding: 1em;
+  text-align: center;
+  margin: 0.5em 0;
+  cursor: pointer;
+  transition: 0.2s;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#drop-zone.hover { background-color: #e3f2fd; }
+
+#charakter-buttons {
+  margin-top: 0.5em;
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+}
+#charakter-buttons select { flex: 1; }
+</style>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const username = "{{username}}";
+  const room = "{{raum}}";
+
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const sheetViewer = document.getElementById('sheet-viewer');
+  const resetBtn = document.getElementById('reset-view');
+  const fileSelect = document.getElementById('file-select');
+
+  // --- Klick auf Drop-Zone öffnet File-Dialog ---
+  dropZone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    if(fileInput.files.length) uploadFile(fileInput.files[0]);
+  });
+
+  // --- Drag & Drop ---
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('hover'); });
+  dropZone.addEventListener('dragleave', e => { e.preventDefault(); dropZone.classList.remove('hover'); });
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('hover');
+    if(e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+  });
+
+  // --- Upload ---
+  function uploadFile(file) {
+    if(file.type !== "application/pdf") { alert("Nur PDF-Dateien erlaubt!"); return; }
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('username', username);
+    formData.append('room', room);
+
+    fetch('/upload_charactersheet', { method:'POST', body: formData })
+      .then(resp => resp.json())
+      .then(data => {
+        if(data.success) {
+          sheetViewer.src = data.url;
+          sheetViewer.style.display = 'block';
+          loadFiles(); // Dropdown neu laden
+        } else {
+          alert("Upload fehlgeschlagen: " + data.error);
+        }
+      }).catch(err => alert("Fehler beim Upload: " + err));
+  }
+
+  // --- Dateien laden & Dropdown füllen ---
+  async function loadFiles() {
+    const resp = await fetch(`/get_charactersheets?room=${room}&username=${username}`);
+    const data = await resp.json();
+    fileSelect.innerHTML = '<option value="">Gespeicherte Dateien auswählen...</option>';
+    if(data.files && data.files.length) {
+      data.files.forEach(f => {
+        const opt = document.createElement('option');
+        opt.value = f.url;
+        opt.textContent = f.name;
+        fileSelect.appendChild(opt);
+      });
+    }
+  }
+
+  // --- Datei aus Dropdown anzeigen ---
+  fileSelect.addEventListener('change', () => {
+    if(fileSelect.value) {
+      sheetViewer.src = fileSelect.value;
+      sheetViewer.style.display = 'block';
+    }
+  });
+
+  // --- Reset nur Ansicht löschen ---
+  resetBtn.addEventListener('click', () => {
+    sheetViewer.src = '';
+    sheetViewer.style.display = 'none';
+    fileSelect.value = '';
+  });
+
+  // Initiale Ladeprüfung
+  loadFiles();
+});
+</script>

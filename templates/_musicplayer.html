@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>VTT Music Player & Soundeffekte</title>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js" crossorigin="anonymous"></script>
+<script src="https://www.youtube.com/iframe_api" defer></script>
+<style>
+  /* Gesamter Player-Container */
+  #musicplayer, #soundeffects {
+    display: flex;
+    flex-direction: column;
+    background-color: #f0f0f0;
+    border-radius: 4px;
+    padding: 0.5em;
+    box-sizing: border-box;
+    font-size: 0.9em;
+    overflow: hidden;
+  }
+
+  #current-song { font-weight: bold; margin-bottom: 0.5em; }
+
+  #musicplayer > div:first-of-type { display: flex; align-items: center; gap: 0.5em; margin-bottom: 0.5em; }
+  #progress-slider, #volume-slider { flex-grow: 1; margin: 0 0.3em; }
+
+  button {
+    cursor: pointer;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background-color: white;
+    padding: 0.2em 0.5em;
+    font-size: 0.9em;
+  }
+  button:hover { background-color: #e0e0e0; }
+
+  input[type="text"], select {
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 0.3em 0.5em;
+    font-size: 0.9em;
+    margin-bottom: 0.5em;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  #queue-list {
+    list-style: none;
+    padding-left: 0;
+    margin: 0.3em 0;
+    max-height: 120px;
+    overflow-y: auto;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background-color: white;
+  }
+  #queue-list li { padding: 0.2em 0.5em; cursor: pointer; }
+  #queue-list li:hover { background-color: #e0e0e0; }
+
+  #loop-indicator { cursor: pointer; font-size: 1em; margin-left: 0.3em; }
+
+  #custom-sfx-buttons div {
+    display: flex; gap: 5px; margin-bottom: 0.3em;
+  }
+</style>
+</head>
+<body>
+
+<!-- --- Music Player --- -->
+<div id="musicplayer">
+  <p id="current-song">Kein Song läuft</p>
+
+  <div>
+    <button id="pause-btn">⏸️</button>
+    <input type="range" id="progress-slider" min="0" max="100" value="0" step="0.1">
+    <span id="time-display">0:00 / 0:00</span>
+  </div>
+
+  <div id="music-controls" style="display:flex; align-items:center; gap:5px; margin-top:5px;">
+    <input id="music-input" type="text" placeholder="YouTube-Link oder Tags (z.B. battle !night)" style="flex:1;">
+    <button id="play-btn">Play</button>
+    <button id="skip-btn">Skip</button>
+    <button id="stop-btn">Stop</button>
+    <span id="loop-indicator" style="opacity:0.3; cursor:pointer;">🔁</span>
+  </div>
+
+  <input type="range" id="volume-slider" min="0" max="1" step="0.01">
+  <ul id="queue-list"></ul>
+</div>
+
+<div id="youtube-player" style="display:none;"></div>
+
+<!-- --- Soundeffekte --- -->
+<div id="soundeffects">
+  <h3>Soundeffekte</h3>
+  <div style="display:flex; align-items:center; gap:5px; margin-top:5px;">
+    <select id="sfx-dropdown" style="flex:1;">
+      <option value="">-- Effekt wählen --</option>
+    </select>
+    <button id="play-sfx-btn">▶️</button>
+    <button id="add-sfx-btn">➕</button>
+  </div>
+  <div id="custom-sfx-buttons" style="margin-top:10px;"></div>
+</div>
+
+<script defer>
+document.addEventListener('DOMContentLoaded', () => {
+  const socket = io();
+  const room = "{{ raum }}";
+
+  const inputEl = document.getElementById('music-input');
+  const playBtn = document.getElementById('play-btn');
+  const skipBtn = document.getElementById('skip-btn');
+  const stopBtn = document.getElementById('stop-btn');
+  const pauseBtn = document.getElementById('pause-btn');
+  const loopIndicator = document.getElementById('loop-indicator');
+  const volumeSlider = document.getElementById('volume-slider');
+  const progressSlider = document.getElementById('progress-slider');
+  const timeDisplay = document.getElementById('time-display');
+  const currentSongEl = document.getElementById('current-song');
+  const queueListEl = document.getElementById('queue-list');
+
+  let ytPlayer;
+  let queue = [];
+  let currentSong = null;
+  let loop = false;
+  let fadeInterval = null;
+  let progressInterval = null;
+  let isSeeking = false;
+  let isPaused = false;
+
+  // --- YouTube Player ---
+  window.onYouTubeIframeAPIReady = () => {
+    ytPlayer = new YT.Player('youtube-player', {
+      height: '0', width: '0', videoId: '',
+      playerVars: { autoplay:1, controls:0, disablekb:1, modestbranding:1 },
+      events: { 'onReady':()=>ytPlayer.setVolume(volumeSlider.value*100), 'onStateChange':onPlayerStateChange }
+    });
+  };
+  function onPlayerStateChange(event){
+    if(event.data===YT.PlayerState.ENDED){
+      if(loop) ytPlayer.playVideo();
+      else skipSong(true);
+    }
+  }
+
+  volumeSlider.addEventListener('input', () => { if(ytPlayer) ytPlayer.setVolume(volumeSlider.value*100); });
+
+  // --- Progress ---
+  function startProgressUpdater(){
+    if(progressInterval) clearInterval(progressInterval);
+    progressInterval = setInterval(()=>{
+      if(ytPlayer && ytPlayer.getDuration && ytPlayer.getPlayerState()===YT.PlayerState.PLAYING && !isSeeking){
+        const dur = ytPlayer.getDuration();
+        const cur = ytPlayer.getCurrentTime();
+        progressSlider.value = (cur/dur)*100;
+        timeDisplay.textContent = formatTime(cur) + " / " + formatTime(dur);
+      }
+    }, 500);
+  }
+  function stopProgressUpdater(){ if(progressInterval) clearInterval(progressInterval); }
+  function formatTime(sec){ return Math.floor(sec/60)+":"+("0"+Math.floor(sec%60)).slice(-2); }
+  progressSlider.addEventListener('mousedown', ()=>{ isSeeking=true; });
+  progressSlider.addEventListener('mouseup', ()=>{
+    if(ytPlayer && ytPlayer.getDuration){ ytPlayer.seekTo(progressSlider.value/100*ytPlayer.getDuration(), true); }
+    isSeeking=false;
+  });
+
+  // --- Queue ---
+  function renderQueue(){
+    queueListEl.innerHTML='';
+    queue.forEach((song, idx)=>{
+      const li = document.createElement('li');
+      li.textContent = song.title || song.link;
+      if(idx===0) li.style.fontWeight='bold';
+      li.addEventListener('click', ()=>playSongImmediate(song));
+      queueListEl.appendChild(li);
+    });
+  }
+
+  // Hilfsfunktion: "1h2m3s" oder "90" -> Sekunden
+function parseTimeToSeconds(t) {
+  if (!t) return 0;
+  if (/^\d+$/.test(t)) return parseInt(t, 10);
+  let s = 0;
+  const hh = t.match(/(\d+)h/);
+  const mm = t.match(/(\d+)m/);
+  const ss = t.match(/(\d+)s/);
+  if (hh) s += parseInt(hh[1], 10) * 3600;
+  if (mm) s += parseInt(mm[1], 10) * 60;
+  if (ss) s += parseInt(ss[1], 10);
+  return s;
+}
+
+// Extrahiert videoId und Startzeit
+function extractYouTubeInfo(url) {
+  if (!url) return null;
+  try {
+    const u = new URL(url, window.location.href);
+    const host = u.hostname.toLowerCase();
+    let id = null;
+    let start = 0;
+
+    if (host.includes('youtu.be')) {
+      id = u.pathname.slice(1);
+      start = parseTimeToSeconds(u.searchParams.get('t'));
+    } else if (host.includes('youtube.com')) {
+      if (u.pathname.startsWith('/watch')) {
+        id = u.searchParams.get('v');
+        start = parseTimeToSeconds(u.searchParams.get('t') || u.searchParams.get('start'));
+      } else if (u.pathname.startsWith('/embed/')) {
+        id = u.pathname.split('/embed/')[1].split('/')[0];
+        start = parseTimeToSeconds(u.searchParams.get('start') || u.searchParams.get('t'));
+      }
+    }
+    return id ? { id, start } : null;
+  } catch (e) {
+    console.warn("extractYouTubeInfo Fehler:", e);
+    return null;
+  }
+}
+
+
+  const fadeDuration=800, fadeStep=50;
+  function crossfadeToNext(nextSong){
+    if(!ytPlayer) return;
+    clearInterval(fadeInterval);
+    let startVol = volumeSlider.value*100;
+    let step = startVol/(fadeDuration/fadeStep);
+    let vol = startVol;
+    fadeInterval = setInterval(()=>{
+      vol-=step;
+      if(vol<=0){ clearInterval(fadeInterval); fadeInterval=null; playSongImmediate(nextSong); }
+      else ytPlayer.setVolume(vol);
+    }, fadeStep);
+  }
+
+  function playSongImmediate(song){
+      currentSong = song;
+      renderQueue();
+      currentSongEl.textContent = song.title || song.link;
+      if(song.link && ytPlayer){
+        const info = extractYouTubeInfo(song.link);
+        if(info){
+          ytPlayer.loadVideoById({ videoId: info.id, startSeconds: info.start });
+          ytPlayer.setVolume(volumeSlider.value*100);
+          startProgressUpdater();
+          isPaused=false;
+          pauseBtn.textContent='⏸️';
+        } else {
+          console.warn("Konnte keine Video-ID aus Link ziehen:", song.link);
+        }
+      }
+  }
+
+  function playSong(song){
+    if(ytPlayer && ytPlayer.getPlayerState()===YT.PlayerState.PLAYING) crossfadeToNext(song);
+    else playSongImmediate(song);
+  }
+
+  function handlePlay(){
+    const text = inputEl.value.trim();
+    if(!text) return;
+    if(text.startsWith('http')){
+      queue=[{link:text}];
+      playSong(queue[0]);
+      socket.emit('play_song',{room,song:currentSong});
+    } else {
+      const tags = text.split(/\s+/);
+      socket.emit('request_songs_by_tags',{room,tags});
+    }
+  }
+  playBtn.onclick=handlePlay;
+  inputEl.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); handlePlay(); }});
+
+  function skipSong(isAuto=false){
+    if(loop){ loop=false; loopIndicator.style.opacity=0.3; }
+    if(queue.length>1){
+      const nextSong=queue[1]; queue.shift();
+      if(!isAuto) crossfadeToNext(nextSong); else playSongImmediate(nextSong);
+      socket.emit('play_song',{room,song:nextSong});
+    } else {
+      currentSongEl.textContent='Kein Song läuft';
+      queue=[]; currentSong=null;
+      if(ytPlayer) ytPlayer.stopVideo();
+      stopProgressUpdater();
+    }
+  }
+  skipBtn.onclick=()=>skipSong();
+  stopBtn.onclick=()=>{
+    if(ytPlayer && ytPlayer.getPlayerState()===YT.PlayerState.PLAYING){
+      clearInterval(fadeInterval);
+      let vol=volumeSlider.value*100;
+      let step=vol/(fadeDuration/fadeStep);
+      fadeInterval=setInterval(()=>{
+        vol-=step;
+        if(vol<=0){ clearInterval(fadeInterval); fadeInterval=null; ytPlayer.stopVideo(); stopProgressUpdater(); }
+        else ytPlayer.setVolume(vol);
+      }, fadeStep);
+    }
+  }
+  pauseBtn.onclick=()=>{
+    if(!ytPlayer) return;
+    const state=ytPlayer.getPlayerState();
+    if(state===YT.PlayerState.PLAYING){ ytPlayer.pauseVideo(); isPaused=true; pauseBtn.textContent='▶️'; }
+    else if(state===YT.PlayerState.PAUSED){ ytPlayer.playVideo(); isPaused=false; pauseBtn.textContent='⏸️'; }
+  }
+  loopIndicator.onclick=()=>{ loop=!loop; loopIndicator.style.opacity=loop?1:0.3; }
+
+  socket.on('songs_for_tags', songs=>{ queue=songs.sort(()=>Math.random()-0.5); playSong(queue[0]); socket.emit('play_song',{room,song:currentSong}); });
+  socket.on('song_changed', song=>playSong(song));
+
+  // --- Soundeffekte ---
+  const sfxDropdown = document.getElementById('sfx-dropdown');
+  const sfxContainer = document.getElementById('custom-sfx-buttons');
+  let customSfx = [];
+
+  fetch('/api/sfx').then(res=>res.json()).then(files=>{
+    files.forEach(file=>{
+      const option = document.createElement('option');
+      option.value = `/soundeffekte/${file}`;
+      option.textContent = file.replace('.mp3','');
+      sfxDropdown.appendChild(option);
+    });
+  });
+
+  fetch('/api/custom_sfx').then(res=>res.json()).then(data=>{
+    customSfx = data;
+    renderCustomSfx();
+  });
+
+  function renderCustomSfx(){
+    sfxContainer.innerHTML='';
+    customSfx.forEach((sfx, index)=>{
+      const wrapper = document.createElement('div');
+      const soundBtn = document.createElement('button');
+      soundBtn.textContent = sfx.name;
+      soundBtn.onclick=()=>{ const audio=new Audio(sfx.url); audio.volume=0.6; audio.play(); };
+      const removeBtn = document.createElement('button');
+      removeBtn.textContent="➖";
+      removeBtn.onclick=()=>removeCustomSfx(index);
+      wrapper.appendChild(soundBtn);
+      wrapper.appendChild(removeBtn);
+      sfxContainer.appendChild(wrapper);
+    });
+  }
+
+  document.getElementById('play-sfx-btn').onclick = ()=>{
+    const url = sfxDropdown.value;
+    if(url){ const audio=new Audio(url); audio.volume=0.6; audio.play(); }
+  };
+
+  document.getElementById('add-sfx-btn').onclick = ()=>{
+    const url = sfxDropdown.value;
+    const name = sfxDropdown.options[sfxDropdown.selectedIndex].textContent;
+    if(!url) return;
+    if(customSfx.find(s=>s.url===url)) return;
+    const newSfx = {name,url};
+    customSfx.push(newSfx);
+    renderCustomSfx();
+    fetch('/api/custom_sfx/add',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({sfx:newSfx})
+    });
+  };
+
+  function removeCustomSfx(index){
+    if(index<0||index>=customSfx.length) return;
+    const sfx = customSfx[index];
+    customSfx.splice(index,1);
+    renderCustomSfx();
+    fetch('/api/custom_sfx/remove',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({sfx})
+    });
+  }
+
+  // --- Autocomplete für Tags (dynamisch von Server) ---
+  let allTags = [];
+  let allTagsLower = [];
+
+  fetch("/api/tags")
+    .then(res => res.json())
+    .then(tags => {
+      // tags = ["fight", "witcher", "tribal", "ambiance", ...]
+      allTags = [];
+      tags.forEach(t => {
+        allTags.push(t);
+        allTags.push("!" + t);
+      });
+      allTagsLower = allTags.map(t => t.toLowerCase());
+    });
+  inputEl.addEventListener("keydown", function (e) {
+    if (e.key === "Tab") {
+      e.preventDefault(); // Tab springt nie raus
+      const val = inputEl.value;
+      const parts = val.split(/\s+/);
+      const prefix = parts[parts.length - 1];
+
+      if (prefix.length > 0) {
+        const idx = allTagsLower.findIndex(t => t.startsWith(prefix.toLowerCase()));
+        if (idx !== -1) {
+          parts[parts.length - 1] = allTags[idx]; // Tag einfügen
+          inputEl.value = parts.join(" ") + " ";
+        }
+      }
+    }
+  });
+
+
+});
+</script>
+</body>
+</html>

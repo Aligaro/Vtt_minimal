@@ -1,0 +1,89 @@
+<!-- _chat.html -->
+<style>
+  /* Chatbereich nutzt die Höhe des Containers */
+  #chatbereich {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background-color: #f0f0f0;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 0.9em;
+    box-sizing: border-box;
+    overflow: hidden; /* scrollbar nur für Nachrichten */
+  }
+
+  #chat-messages {
+    flex-grow: 1;
+    padding: 0.5em;
+    overflow-y: auto;
+    border-bottom: 1px solid #ccc;
+  }
+
+  #chat-input-container {
+    display: flex;
+    padding: 0.5em;
+    box-sizing: border-box;
+  }
+
+  #chat-input {
+    flex-grow: 1;
+    padding: 0.3em 0.5em;
+    font-size: 1em;
+  }
+
+  #chat-send-btn {
+    margin-left: 0.5em;
+    padding: 0.3em 1em;
+    font-size: 1em;
+    cursor: pointer;
+  }
+</style>
+
+<div id="chatbereich">
+  <div id="chat-messages"></div>
+  <div id="chat-input-container">
+    <input id="chat-input" type="text" placeholder="Nachricht eingeben..." />
+    <button id="chat-send-btn">Senden</button>
+  </div>
+</div>
+
+<script src="//cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.1/socket.io.min.js" defer></script>
+
+<script defer>
+document.addEventListener('DOMContentLoaded', () => {
+  const socket = io();
+  const username = "{{ username }}";
+  const raum = "{{ raum }}";
+
+  const chatMessages = document.querySelector('#chatbereich #chat-messages');
+  const chatInput = document.querySelector('#chatbereich #chat-input');
+  const chatSendBtn = document.querySelector('#chatbereich #chat-send-btn');
+
+  // Spieler tritt Raum bei
+  socket.emit('join', {username, room: raum});
+
+  // Nachrichten empfangen
+  socket.on('message', (data) => {
+    const msgEl = document.createElement('div');
+    msgEl.textContent = data.msg;
+    chatMessages.appendChild(msgEl);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  });
+
+  // Nachricht senden
+  chatSendBtn.onclick = () => {
+    const msg = chatInput.value.trim();
+    if(msg.length > 0){
+      socket.emit('send_message', {username, room: raum, msg});
+      chatInput.value = '';
+    }
+  };
+
+  chatInput.addEventListener('keydown', (event) => {
+    if(event.key === 'Enter'){
+      chatSendBtn.click();
+    }
+  });
+});
+</script>

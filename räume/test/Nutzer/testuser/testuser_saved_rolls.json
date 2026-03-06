@@ -1,0 +1,11 @@
+[
+  {
+    "name": "123",
+    "dice": [
+      8,
+      8
+    ],
+    "modifier": 0,
+    "mode": "Summe"
+  }
+]

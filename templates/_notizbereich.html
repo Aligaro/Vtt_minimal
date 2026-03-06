@@ -1,0 +1,116 @@
+<!-- _notitzbereich.html -->
+<div id="Notitzbereich">
+  <div id="note-tabs">
+    <div id="tab-personal" class="note-tab active">Meine Notizen</div>
+    <div id="tab-shared" class="note-tab">Raumnotizen</div>
+  </div>
+  <textarea id="note-textarea" placeholder="Hier deine Notizen..."></textarea>
+</div>
+
+<style>
+  #Notitzbereich {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background-color: #f0f0f0;
+    border-radius: 4px;
+    font-size: 0.9em;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  #note-tabs {
+    display: flex;
+    border-bottom: 1px solid #ccc;
+  }
+
+  .note-tab {
+    flex-grow: 1;
+    padding: 0.3em 0.5em;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    border-radius: 4px 4px 0 0;
+  }
+
+  .note-tab.active {
+    background-color: white;
+    border: 1px solid #ccc;
+    border-bottom: none;
+    font-weight: bold;
+  }
+
+  #note-textarea {
+    flex-grow: 1;
+    width: 100%;
+    resize: none;
+    font-family: inherit;
+    font-size: 1em;
+    padding: 0.3em 0.5em;
+    border: 1px solid #ccc;
+    border-radius: 0 0 4px 4px;
+    box-sizing: border-box;
+    overflow: auto;
+  }
+</style>
+
+<script defer>
+document.addEventListener('DOMContentLoaded', () => {
+  if (!window.sharedSocket) window.sharedSocket = io();
+  const socket = window.sharedSocket;
+
+  const username = "{{ username }}";
+  const room = "{{ raum }}";
+  const tabPersonal = document.getElementById('tab-personal');
+  const tabShared = document.getElementById('tab-shared');
+  const noteTextarea = document.getElementById('note-textarea');
+
+  let currentTab = 'personal';
+
+  async function loadNotes(tab) {
+    const url = tab === 'personal'
+      ? `/notes/${room}/${username}`
+      : `/notes/shared/${room}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    noteTextarea.value = data.note || "";
+  }
+
+  async function saveNotes(tab, text) {
+    const url = tab === 'personal'
+      ? `/notes/${room}/${username}`
+      : `/notes/shared/${room}`;
+    await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({note: text})
+    });
+    if(tab === 'shared') {
+      socket.emit('save_shared_note', {room, note: text});
+    }
+  }
+
+  function switchTab(tab) {
+    if(tab === currentTab) return;
+    tabPersonal.classList.toggle('active', tab==='personal');
+    tabShared.classList.toggle('active', tab==='shared');
+    currentTab = tab;
+    loadNotes(tab);
+  }
+
+  tabPersonal.addEventListener('click', () => switchTab('personal'));
+  tabShared.addEventListener('click', () => switchTab('shared'));
+
+  noteTextarea.addEventListener('input', () => saveNotes(currentTab, noteTextarea.value));
+
+  // Shared Notes Updates vom Server live empfangen
+  socket.on('shared_note_update', data => {
+    if(currentTab === 'shared') {
+      noteTextarea.value = data.note || "";
+    }
+  });
+
+  // Initial load
+  loadNotes('personal');
+});
+</script>

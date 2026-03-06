@@ -1,0 +1,11 @@
+[
+  {
+    "name": "Test",
+    "dice": [
+      20,
+      10
+    ],
+    "modifier": 0,
+    "mode": "Summe"
+  }
+]

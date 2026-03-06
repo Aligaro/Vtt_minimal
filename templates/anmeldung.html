@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8" />
+    <title>Anmeldung</title>
+    <style>
+        form div {
+            display: fix;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        label {
+            width: 100px;  /* feste Breite für die Labels */
+            font-weight: bold;
+        }
+        input, select {
+            flex: 1;  /* nimmt den restlichen Platz ein */
+            padding: 5px;
+        }
+        button {
+            margin-top: 10px;
+            padding: 5px 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Anmeldung</h1>
+
+    {% if error %}
+        <p style="color: red;">{{ error }}</p>
+    {% endif %}
+
+    <form method="POST">
+    <div>
+        <label for="name">Name:</label>
+        <input type="text" id="name" name="name" required />
+    </div>
+    <div>
+        <label for="role">Rolle:</label>
+        <select id="role" name="role" required>
+            <option value="" disabled selected>-- Bitte wählen --</option>
+            <option value="Spielleiter">Spielleiter</option>
+            <option value="Spieler">Spieler</option>
+        </select>
+    </div>
+    <div>
+        <label for="room">Raum:</label>
+        <input type="text" id="room" name="room" required />
+    </div>
+    <div>
+        <label for="color">Farbe:</label>
+        <select id="color" name="color" required>
+            <option value="" disabled selected>-- Bitte wählen --</option>
+            <option value="#e74c3c">Rot</option>
+            <option value="#3498db">Blau</option>
+            <option value="#2ecc71">Grün</option>
+            <option value="#f1c40f">Gelb</option>
+        </select>
+    </div>
+
+    <!-- Hier das Passwortfeld einfügen -->
+    <div>
+        <label for="password">Passwort:</label>
+        <input type="password" id="password" name="password" required />
+    </div>
+
+    <!-- Fehlermeldung -->
+    {% if error %}
+    <p style="color: red;">{{ error }}</p>
+    {% endif %}
+
+    <button type="submit">Anmelden</button>
+</form>
+</body>
+
+</html>

@@ -1,0 +1,12 @@
+{
+  "dice": [
+    10,
+    10,
+    6,
+    6,
+    20
+  ],
+  "mode": "Highest",
+  "modifier": 7,
+  "saveName": "io"
+}

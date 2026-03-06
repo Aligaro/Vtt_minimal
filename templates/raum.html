@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Raum Layout</title>
+
+<!-- Split.js -->
+<script src="https://unpkg.com/split.js/dist/split.min.js"></script>
+
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+  }
+
+  #main-container {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* Linke Spalte */
+  #left-column {
+    min-width: 200px;
+    max-width: 400px;
+    border: 1px solid black;
+    background: #f0f0f0;
+    box-sizing: border-box;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* Tabs */
+  #left-tabs {
+    display: flex;
+    border-bottom: 1px solid #ccc;
+    background: #eaeaea;
+  }
+
+  #left-tabs .tab-btn {
+    flex: 1;
+    padding: 8px;
+    cursor: pointer;
+    border: none;
+    background: #ddd;
+    font-weight: bold;
+  }
+
+  #left-tabs .tab-btn.active {
+    background: #fff;
+    border-bottom: 2px solid #3498db;
+  }
+
+  #left-tab-content {
+    flex: 1;
+    overflow: auto;
+  }
+
+  .tab-content {
+    display: none;
+    height: 100%;
+  }
+
+  .tab-content.active {
+    display: block;
+    height: 100%;
+  }
+
+  /* Mittlere Spalte */
+  #middle-column {
+    flex: 1;
+    border: 1px solid black;
+    background: #fff;
+    padding: 10px;
+    box-sizing: border-box;
+    overflow: auto;
+  }
+
+  /* Rechte Spalte */
+  #right-column {
+    min-width: 200px;
+    max-width: 500px;
+    border: 1px solid black;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #fafafa;
+  }
+
+  #right-split {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .right-box {
+    border: 1px solid #ccc;
+    padding: 5px;
+    box-sizing: border-box;
+    overflow: auto;
+    background: #f9f9f9;
+  }
+
+  #Notitzbereich { min-height: 50px; }
+  #Chat { min-height: 50px; }
+  #Wuerfelbereich { min-height: 100px; }
+
+  /* Gutter-Styles */
+  .gutter {
+    background-color: #ccc;
+  }
+
+  .gutter-horizontal {
+    cursor: col-resize;
+    width: 8px;
+  }
+
+  .gutter-vertical {
+    cursor: row-resize;
+    height: 5px;
+  }
+</style>
+</head>
+<body>
+
+<div id="main-container">
+
+  <!-- Linke Spalte mit Tabs -->
+  <div id="left-column">
+    <!-- Tabs Header -->
+    <div id="left-tabs">
+      <button class="tab-btn active" data-tab="Musikplayer">Musik</button>
+      <button class="tab-btn" data-tab="Charakterbogen">Charakterbogen</button>
+    </div>
+
+    <!-- Tabs Inhalt -->
+    <div id="left-tab-content">
+      <div id="Musikplayer" class="tab-content active">
+        {% include '_musicplayer.html' %}
+      </div>
+      <div id="Charakterbogen" class="tab-content">
+        {% include '_charakterbogen.html' %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Mittlere Spalte -->
+  <div id="middle-column">Mitte</div>
+
+  <!-- Rechte Spalte -->
+  <div id="right-column">
+    <div id="right-split">
+      <div id="Notitzbereich" class="right-box">
+        {% include '_notizbereich.html' %}
+      </div>
+
+      <div id="Chat" class="right-box">
+        {% include '_chat.html' %}
+      </div>
+
+      <div id="Wuerfelbereich" class="right-box">
+        {% include '_wuerfelbereich.html' %}
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+
+  // Horizontaler Split: Links | Mitte | Rechts
+  Split(['#left-column', '#middle-column', '#right-column'], {
+    sizes: [30, 45, 25],
+    minSize: [200, 400, 200],
+    gutterSize: 8,
+    direction: 'horizontal',
+    gutter: function(index, direction) {
+      const gutter = document.createElement('div');
+      gutter.className = 'gutter gutter-horizontal';
+      return gutter;
+    }
+  });
+
+  // Vertikaler Split in der rechten Spalte: Notizen | Chat | Würfelbereich
+  Split(['#Notitzbereich', '#Chat', '#Wuerfelbereich'], {
+    direction: 'vertical',
+    sizes: [25, 25, 50],
+    minSize: [50, 50, 100],
+    gutterSize: 5,
+    gutter: function(index, direction) {
+      const gutter = document.createElement('div');
+      gutter.className = 'gutter gutter-vertical';
+      return gutter;
+    }
+  });
+
+  // Tabs Umschalten
+  document.querySelectorAll("#left-tabs .tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      // alle Buttons inaktiv
+      document.querySelectorAll("#left-tabs .tab-btn").forEach(b => b.classList.remove("active"));
+      // alle Inhalte verstecken
+      document.querySelectorAll("#left-tab-content .tab-content").forEach(c => c.classList.remove("active"));
+
+      // aktivieren
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
+
+});
+</script>
+
+</body>
+</html>

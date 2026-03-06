@@ -1,0 +1,354 @@
+<!-- _wuerfelbereich.html -->
+<style>
+  #wuerfelbereich {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background-color: #f0f0f0;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-sizing: border-box;
+    overflow: hidden;
+    font-size: 0.9em;
+  }
+
+  #dice-header {
+    font-weight: bold;
+    margin: 0.5em 0;
+    text-align: center;
+  }
+
+  #mode-select {
+    margin: 0.5em;
+    padding: 0.3em;
+    border-radius: 5px;
+    border: 1px solid #ccc;
+    width: calc(100% - 1em);
+    box-sizing: border-box;
+  }
+
+ #dice-buttons {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.2em;
+  margin: 0.5em;
+  justify-content: center;
+  overflow-x: auto;
+}
+
+#dice-buttons button {
+  position: relative;
+  flex: 0 0 auto;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border-radius: 5px;
+  border: none;
+  background-color: #eee;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background-color 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#dice-buttons button:hover {
+  background-color: #ddd;
+}
+
+#dice-buttons button img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#dice-buttons button span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 0.8em;
+  font-weight: bold;
+  color: black;
+  text-shadow: 1px 1px 2px white;
+  pointer-events: none;
+}
+
+  #active-dice-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0.5em;
+    gap: 0.5em;
+  }
+
+  #active-dice { flex-grow: 1; font-weight: bold; text-align: center; min-height: 1.5em; overflow-wrap: break-word; }
+
+  #modifier-input { width: 5em; padding: 0.3em; border-radius: 5px; border: 1px solid #ccc; text-align: center; }
+
+  #action-buttons { display: flex; gap: 0.5em; justify-content: center; margin: 0.5em; }
+
+  #roll-dice, #reset-dice {
+    flex: 1;
+    padding: 0.5em 0;
+    border-radius: 6px;
+    border: none;
+    background-color: #3498db;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.3s, transform 0.15s;
+  }
+
+  #roll-dice:hover, #reset-dice:hover { background-color: #2980b9; }
+
+  #dice-result {
+    flex-grow: 1;
+    margin: 0.5em;
+    background-color: #eee;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 0.5em;
+    overflow: auto;
+    font-size: 0.9em;
+    text-align: center;
+  }
+
+  #shortcut-section {
+    display: flex; gap: 5px; margin: 0.5em;
+  }
+
+  #shortcuts-container {
+    display: flex; flex-wrap: wrap; gap: 5px; margin: 0.5em;
+  }
+</style>
+
+<div id="wuerfelbereich">
+  <div id="dice-header">Würfelbereich</div>
+
+  <select id="mode-select">
+    <option value="Summe">Summe</option>
+    <option value="Highest">Highest</option>
+    <option value="Lowest">Lowest</option>
+    <option value="Erfolge 6+">Erfolge 6+</option>
+  </select>
+
+  <div id="dice-buttons">
+  <button class="dice-btn" data-sides="4">
+    <img src="/Würfelsymbole/d4.svg" alt="d4">
+    <span>d4</span>
+  </button>
+  <button class="dice-btn" data-sides="6">
+    <img src="/Würfelsymbole/d6.svg" alt="d6">
+    <span>d6</span>
+  </button>
+  <button class="dice-btn" data-sides="8">
+    <img src="/Würfelsymbole/d8.svg" alt="d8">
+    <span>d8</span>
+  </button>
+  <button class="dice-btn" data-sides="10">
+    <img src="/Würfelsymbole/d10.svg" alt="d10">
+    <span>d10</span>
+  </button>
+  <button class="dice-btn" data-sides="12">
+    <img src="/Würfelsymbole/d12.svg" alt="d12">
+    <span>d12</span>
+  </button>
+  <button class="dice-btn" data-sides="20">
+    <img src="/Würfelsymbole/d20.svg" alt="d20">
+    <span>d20</span>
+  </button>
+</div>
+
+  <div id="active-dice-row">
+    <div id="active-dice">Keine</div>
+    <input type="number" id="modifier-input" value="0" placeholder="Mod">
+  </div>
+
+  <div id="action-buttons">
+    <button id="roll-dice">Würfeln 🎲</button>
+    <button id="reset-dice">⟳</button>
+  </div>
+
+  <div id="dice-result"></div>
+
+  <div id="shortcut-section">
+    <input type="text" id="shortcut-name" placeholder="Shortcut-Name">
+    <button id="add-shortcut-btn">➕</button>
+  </div>
+  <div id="shortcuts-container"></div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const username = "{{username}}";
+  const room = "{{raum}}";
+  const socket = io();
+
+  // --- Socket: User dem Raum beitreten lassen ---
+  socket.emit('join', {username, room});
+
+  let activeDice = [];
+  let shortcuts = [];
+
+  const activeDisplay = document.getElementById('active-dice');
+  const diceButtons = document.querySelectorAll('.dice-btn');
+  const container = document.getElementById('shortcuts-container');
+  const addBtn = document.getElementById('add-shortcut-btn');
+  const input = document.getElementById('shortcut-name');
+  const modifierInput = document.getElementById('modifier-input');
+  const modeSelect = document.getElementById('mode-select');
+  const rollBtn = document.getElementById('roll-dice');
+  const resetBtn = document.getElementById('reset-dice');
+  const resultDiv = document.getElementById('dice-result');
+
+  function updateActiveDiceDisplay() {
+    if(activeDice.length === 0){
+      activeDisplay.textContent = "Keine";
+      return;
+    }
+    const counts = {};
+    activeDice.forEach(s => counts[s] = (counts[s]||0)+1);
+    activeDisplay.textContent = Object.entries(counts)
+      .map(([sides,count]) => (count>1 ? count+"x ":"")+"d"+sides).join(", ");
+  }
+
+  function renderShortcuts() {
+    container.innerHTML = '';
+    shortcuts.forEach((sc,index)=>{
+      const wrapper = document.createElement('div');
+      wrapper.style.display='flex';
+      wrapper.style.gap='3px';
+      const btn = document.createElement('button');
+      btn.textContent = sc.name;
+      btn.onclick = ()=> {
+        activeDice = [...sc.dice];
+        modifierInput.value = sc.modifier || 0;
+        modeSelect.value = sc.mode || 'Summe';
+        updateActiveDiceDisplay();
+      };
+      const removeBtn = document.createElement('button');
+      removeBtn.textContent='➖';
+      removeBtn.onclick = async ()=> {
+        await fetch(`/saved_rolls/${room}/${username}/remove`, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({name: sc.name})
+        });
+        shortcuts.splice(index,1);
+        renderShortcuts();
+      };
+      wrapper.appendChild(btn);
+      wrapper.appendChild(removeBtn);
+      container.appendChild(wrapper);
+    });
+  }
+
+  diceButtons.forEach(btn => {
+    btn.addEventListener('click', ()=>{
+      activeDice.push(parseInt(btn.dataset.sides));
+      updateActiveDiceDisplay();
+    });
+    btn.addEventListener('contextmenu', e=>{
+      e.preventDefault();
+      const idx = activeDice.indexOf(parseInt(btn.dataset.sides));
+      if(idx!==-1){
+        activeDice.splice(idx,1);
+        updateActiveDiceDisplay();
+      }
+    });
+  });
+
+  resetBtn.addEventListener('click', () => {
+    activeDice = [];
+    updateActiveDiceDisplay();
+    modifierInput.value = 0;
+    resultDiv.innerHTML = '';
+  });
+
+  addBtn.addEventListener('click', async () => {
+    const name = input.value.trim();
+    if(!name) return;
+    const shortcut = {
+      name,
+      dice: [...activeDice],
+      modifier: parseInt(modifierInput.value)||0,
+      mode: modeSelect.value
+    };
+    await fetch(`/saved_rolls/${room}/${username}/add`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({shortcut})
+    });
+    shortcuts.push(shortcut);
+    renderShortcuts();
+    input.value='';
+  });
+
+  async function loadSavedRolls() {
+    const resp = await fetch(`/saved_rolls/${room}/${username}`);
+    const data = await resp.json();
+    shortcuts = data;
+    renderShortcuts();
+  }
+
+  // --- Würfeln ---
+  rollBtn.addEventListener('click', () => {
+    if(activeDice.length===0) return;
+    const config = {
+      dice: activeDice,
+      modifier: parseInt(modifierInput.value)||0,
+      mode: modeSelect.value
+    };
+    socket.emit('roll_dice_advanced', {username, room, ...config});
+  });
+
+  socket.on('dice_roll_result', data => {
+  const method = data.mode || 'Summe';
+  const modifier = data.modifier || 0;
+  const modText = modifier ? ` (Mod: ${modifier >= 0 ? '+' : ''}${modifier})` : '';
+  const total = data.total ?? 0;
+
+  // Clear previous results
+  resultDiv.innerHTML = `
+    <b>${data.username}</b><br>
+    Methode: ${method}${modText}<br>
+    Ergebnis: <b>${total}</b><br>
+  `;
+
+  // Render individual results with SVGs
+  const detailsContainer = document.createElement('div');
+  detailsContainer.style.display = 'flex';
+  detailsContainer.style.flexWrap = 'wrap';
+  detailsContainer.style.gap = '5px';
+  detailsContainer.style.justifyContent = 'center';
+
+  (data.details || []).forEach((result, index) => {
+    const diceSides = activeDice[index]; // Match dice sides to result
+    const resultDiv = document.createElement('div');
+    resultDiv.style.position = 'relative';
+    resultDiv.style.width = '60px';
+    resultDiv.style.height = '60px';
+    resultDiv.style.backgroundImage = `url(/Würfelsymbole/d${diceSides}.svg)`;
+    resultDiv.style.backgroundSize = 'contain';
+    resultDiv.style.backgroundRepeat = 'no-repeat';
+    resultDiv.style.display = 'flex';
+    resultDiv.style.alignItems = 'center';
+    resultDiv.style.justifyContent = 'center';
+    resultDiv.style.fontWeight = 'bold';
+    resultDiv.style.color = 'black';
+    resultDiv.style.textShadow = '1px 1px 2px white';
+    resultDiv.textContent = result;
+
+    detailsContainer.appendChild(resultDiv);
+  });
+
+  resultDiv.appendChild(detailsContainer);
+});
+
+  // --- Initialisierung ---
+  loadSavedRolls();
+  updateActiveDiceDisplay();
+});
+</script>

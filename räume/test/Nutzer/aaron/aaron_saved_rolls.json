@@ -1,0 +1,34 @@
+[
+  {
+    "name": "mod_test",
+    "dice": [
+      4,
+      6,
+      8
+    ],
+    "modifier": 2,
+    "mode": "Summe"
+  },
+  {
+    "name": "TenHigh +3",
+    "dice": [
+      10,
+      10,
+      10
+    ],
+    "modifier": 3,
+    "mode": "Highest"
+  },
+  {
+    "name": "123",
+    "dice": [
+      4,
+      6,
+      8,
+      12,
+      12
+    ],
+    "modifier": 2,
+    "mode": "Summe"
+  }
+]
